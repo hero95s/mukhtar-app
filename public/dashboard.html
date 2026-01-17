@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>لوحة الإدارة</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>لوحة إدارة البيانات</h1>
+          <p id="welcome">...</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="logout">تسجيل خروج</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>إضافة / تعديل عائلة</h2>
+        <div id="msg" class="notice" style="display:none"></div>
+
+        <input type="hidden" id="editId" value="" />
+
+        <div class="row">
+          <div class="field">
+            <label>التسلسل (يدخله المستخدم)</label>
+            <input id="serial" placeholder="مثال: 125" />
+          </div>
+          <div class="field">
+            <label>المنطقة</label>
+            <select id="region">
+              <option>الورار الثانية</option>
+              <option>الضباط الاولى</option>
+              <option>الشقق الحجرية</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>اسم رب الأسرة</label>
+            <input id="headName" placeholder="اسم رب الأسرة" />
+          </div>
+          <div class="field">
+            <label>مواليد رب الأسرة</label>
+            <input id="headBirthDate" placeholder="YYYY-MM-DD أو نص" />
+          </div>
+
+          <div class="field">
+            <label>رقم الهاتف</label>
+            <input id="phone" placeholder="07xxxxxxxxx" />
+          </div>
+          <div class="field">
+            <label>عدد أفراد الأسرة</label>
+            <input id="familySize" type="number" min="0" max="50" value="0" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>ملاحظات</label>
+          <textarea id="notes" placeholder="أي ملاحظات..."></textarea>
+        </div>
+
+        <div class="hr"></div>
+        <h2>أفراد الأسرة</h2>
+        <div id="membersWrap" class="notice">غيّر عدد أفراد الأسرة لإنشاء الحقول.</div>
+
+        <div class="actions">
+          <button class="btn good" id="save">حفظ</button>
+          <button class="btn" id="reset">مسح الحقول</button>
+          <button class="btn danger" id="delete" style="display:none">حذف</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>سجل العوائل</h2>
+
+        <div class="row">
+          <div class="field">
+            <label>بحث</label>
+            <input id="q" placeholder="التسلسل / الاسم / الهاتف / اسم فرد..." />
+          </div>
+          <div class="field">
+            <label>فلترة حسب المنطقة</label>
+            <select id="regionFilter">
+              <option value="">الكل</option>
+              <option>الورار الثانية</option>
+              <option>الضباط الاولى</option>
+              <option>الشقق الحجرية</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" id="refresh">تحديث</button>
+        </div>
+
+        <div class="tableWrap">
+          <table>
+            <thead>
+              <tr>
+                <th>التسلسل</th>
+                <th>رب الأسرة</th>
+                <th>الهاتف</th>
+                <th>المنطقة</th>
+                <th>عدد الأفراد</th>
+                <th>ملاحظات</th>
+                <th>إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+
+        <p class="small">ملاحظة: كل مستخدم يرى سجلاته فقط (حسب الحساب).</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    // ===== Relations list (أضف جميع الصلات) =====
+    const RELATIONS = [
+      "الأم","الأب","الزوج","الزوجة",
+      "ابن","بنت",
+      "أخ","أخت",
+      "ابن الابن","بنت الابن",
+      "ابن البنت","بنت البنت",
+      "الجد","الجدة",
+      "العم","العمة",
+      "الخال","الخالة",
+      "ابن العم","بنت العم",
+      "ابن العمة","بنت العمة",
+      "ابن الخال","بنت الخال",
+      "ابن الخالة","بنت الخالة",
+      "زوجة الابن","زوج الابنة",
+      "صهر","كنّة",
+      "قريب","قريبة",
+      "أخرى"
+    ];
+
+    // ===== Auth guard =====
+    const token = localStorage.getItem("token");
+    if (!token) location.href = "login.html";
+    document.getElementById("welcome").textContent = `مرحباً ${localStorage.getItem("userName") || ""}`;
+
+    document.getElementById("logout").onclick = () => {
+      localStorage.removeItem("token");
+      localStorage.removeItem("userName");
+      location.href = "index.html";
+    };
+
+    const msg = document.getElementById("msg");
+    const showMsg = (text, type="success") => {
+      msg.style.display = "block";
+      msg.className = "notice " + (type==="error" ? "error" : "success");
+      msg.textContent = text;
+      setTimeout(()=> msg.style.display="none", 2500);
+    };
+
+    const membersWrap = document.getElementById("membersWrap");
+    const familySizeEl = document.getElementById("familySize");
+
+    function renderMembersFields(n, existing=[]) {
+      if (n <= 0) {
+        membersWrap.className = "notice";
+        membersWrap.innerHTML = "لا يوجد أفراد. غيّر العدد لإضافة حقول.";
+        return;
+      }
+
+      membersWrap.className = "";
+      membersWrap.innerHTML = "";
+
+      for (let i=0; i<n; i++){
+        const m = existing[i] || {};
+        const card = document.createElement("div");
+        card.className = "card";
+        card.style.marginTop = "10px";
+        card.innerHTML = `
+          <div class="row">
+            <div class="field">
+              <label>اسم الفرد #${i+1}</label>
+              <input class="m-name" value="${escapeHtml(m.name || "")}" placeholder="الاسم" />
+            </div>
+            <div class="field">
+              <label>مواليد الفرد</label>
+              <input class="m-birth" value="${escapeHtml(m.birthDate || "")}" placeholder="YYYY-MM-DD أو نص" />
+            </div>
+            <div class="field">
+              <label>صلة القرابة</label>
+              <select class="m-rel">
+                ${RELATIONS.map(r => `<option ${m.relation===r ? "selected":""}>${r}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+        `;
+        membersWrap.appendChild(card);
+      }
+    }
+
+    familySizeEl.addEventListener("input", () => {
+      const n = Number(familySizeEl.value || 0);
+      renderMembersFields(n);
+    });
+
+    function getMembersFromUI() {
+      const n = Number(familySizeEl.value || 0);
+      const names = [...document.querySelectorAll(".m-name")];
+      const births = [...document.querySelectorAll(".m-birth")];
+      const rels  = [...document.querySelectorAll(".m-rel")];
+
+      const members = [];
+      for (let i=0; i<n; i++){
+        members.push({
+          name: (names[i]?.value || "").trim(),
+          birthDate: (births[i]?.value || "").trim(),
+          relation: (rels[i]?.value || "").trim(),
+        });
+      }
+      return members;
+    }
+
+    function resetForm(){
+      document.getElementById("editId").value = "";
+      document.getElementById("serial").value = "";
+      document.getElementById("headName").value = "";
+      document.getElementById("headBirthDate").value = "";
+      document.getElementById("phone").value = "";
+      document.getElementById("region").value = "الورار الثانية";
+      document.getElementById("notes").value = "";
+      familySizeEl.value = 0;
+      renderMembersFields(0);
+      document.getElementById("delete").style.display = "none";
+    }
+
+    document.getElementById("reset").onclick = resetForm;
+
+    async function loadTable(){
+      const q = document.getElementById("q").value.trim();
+      const region = document.getElementById("regionFilter").value.trim();
+      const url = new URL(location.origin + "/api/families");
+      if (q) url.searchParams.set("q", q);
+      if (region) url.searchParams.set("region", region);
+
+      const items = await api(url.pathname + url.search, "GET", null, token);
+      const tbody = document.getElementById("tbody");
+      tbody.innerHTML = items.map(it => `
+        <tr>
+          <td>${escapeHtml(it.serial)}</td>
+          <td>${escapeHtml(it.headName)}</td>
+          <td>${escapeHtml(it.phone)}</td>
+          <td><span class="badge">${escapeHtml(it.region)}</span></td>
+          <td>${it.familySize}</td>
+          <td>${escapeHtml((it.notes || "").slice(0,60))}</td>
+          <td>
+            <button class="btn" onclick="editItem('${it._id}')">تعديل</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    window.editItem = async (id) => {
+      const it = await api("/api/families/" + id, "GET", null, token);
+      document.getElementById("editId").value = it._id;
+      document.getElementById("serial").value = it.serial;
+      document.getElementById("headName").value = it.headName;
+      document.getElementById("headBirthDate").value = it.headBirthDate;
+      document.getElementById("phone").value = it.phone;
+      document.getElementById("region").value = it.region;
+      document.getElementById("notes").value = it.notes || "";
+      familySizeEl.value = it.familySize;
+      renderMembersFields(it.familySize, it.members || []);
+      document.getElementById("delete").style.display = "inline-flex";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    document.getElementById("refresh").onclick = () => loadTable();
+
+    document.getElementById("save").onclick = async () => {
+      try{
+        const editId = document.getElementById("editId").value.trim();
+        const payload = {
+          serial: document.getElementById("serial").value.trim(),
+          headName: document.getElementById("headName").value.trim(),
+          headBirthDate: document.getElementById("headBirthDate").value.trim(),
+          phone: document.getElementById("phone").value.trim(),
+          region: document.getElementById("region").value.trim(),
+          notes: document.getElementById("notes").value.trim(),
+          familySize: Number(familySizeEl.value || 0),
+          members: getMembersFromUI(),
+        };
+
+        // basic validation
+        if (!payload.serial || !payload.headName || !payload.headBirthDate || !payload.phone) {
+          throw new Error("أكمل الحقول الأساسية");
+        }
+        if (payload.members.length !== payload.familySize) {
+          throw new Error("الأفراد لا يطابقون العدد");
+        }
+
+        if (editId){
+          await api("/api/families/" + editId, "PUT", payload, token);
+          showMsg("تم التعديل بنجاح");
+        } else {
+          await api("/api/families", "POST", payload, token);
+          showMsg("تم الحفظ بنجاح");
+        }
+
+        resetForm();
+        await loadTable();
+      }catch(e){
+        showMsg(e.message || "حدث خطأ", "error");
+      }
+    };
+
+    document.getElementById("delete").onclick = async () => {
+      const id = document.getElementById("editId").value.trim();
+      if(!id) return;
+      if(!confirm("تأكيد الحذف؟")) return;
+      await api("/api/families/" + id, "DELETE", null, token);
+      showMsg("تم الحذف");
+      resetForm();
+      await loadTable();
+    };
+
+    function escapeHtml(str){
+      return String(str || "")
+        .replaceAll("&","&amp;")
+        .replaceAll("<","&lt;")
+        .replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    // init
+    renderMembersFields(0);
+    loadTable();
+  </script>
+</body>
+</html>

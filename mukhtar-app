@@ -1,0 +1,12 @@
+mukhtar-app/
+  package.json
+  server.js
+  .env.example
+  public/
+    index.html
+    login.html
+    register.html
+    dashboard.html
+    style.css
+    app.js
+

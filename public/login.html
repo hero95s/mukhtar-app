@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>تسجيل الدخول</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>تسجيل الدخول</h1>
+          <p>إدارة بيانات المختار ماجد حميد</p>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="index.html">الرئيسية</a>
+        <a class="btn" href="register.html">إنشاء حساب</a>
+      </div>
+    </div>
+
+    <div class="grid" style="grid-template-columns: 1fr;">
+      <div class="card">
+        <div id="msg" class="notice" style="display:none"></div>
+
+        <div class="row">
+          <div class="field">
+            <label>البريد الإلكتروني</label>
+            <input id="email" type="email" placeholder="name@example.com" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label>كلمة المرور</label>
+            <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" id="loginBtn">دخول</button>
+        </div>
+
+        <p class="small">ليس لديك حساب؟ <a href="register.html" class="badge">إنشاء حساب</a></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const msg = document.getElementById("msg");
+
+      try{
+        msg.style.display = "none";
+        const r = await api("/api/auth/login", "POST", { email, password });
+        localStorage.setItem("token", r.token);
+        localStorage.setItem("userName", r.user?.name || "");
+        location.href = "dashboard.html";
+      }catch(e){
+        msg.className = "notice error";
+        msg.style.display = "block";
+        msg.textContent = e.message || "فشل تسجيل الدخول";
+      }
+    });
+  </script>
+</body>
+</html>
